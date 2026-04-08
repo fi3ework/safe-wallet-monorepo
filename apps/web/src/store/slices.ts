@@ -22,6 +22,7 @@ export {
   selectUndeployedSafes,
   selectUndeployedSafe,
   selectIsUndeployedSafe,
+  counterfactualSyncListener,
 } from '@/features/counterfactual/store'
 export * from '@/features/swap/store'
 export * from './swapOrderSlice'

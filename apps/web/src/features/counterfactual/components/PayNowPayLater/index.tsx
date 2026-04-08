@@ -25,12 +25,14 @@ const PayNowPayLater = ({
   isMultiChain,
   payMethod,
   setPayMethod,
+  isUserAuthenticated = true,
 }: {
   totalFee: string
   canRelay: boolean
   isMultiChain: boolean
   payMethod: PayMethod
   setPayMethod: Dispatch<SetStateAction<PayMethod>>
+  isUserAuthenticated?: boolean
 }) => {
   const chain = useCurrentChain()
   const { showGasFeeEstimation, showStablecoinFeeInfo } = useNativeTokenDisplay()
@@ -123,18 +125,26 @@ const PayNowPayLater = ({
               data-testid="connected-wallet-execution-method"
               sx={{ flex: 1 }}
               value={PayMethod.PayLater}
-              className={classnames(css.radioContainer, { [css.active]: payMethod === PayMethod.PayLater })}
+              disabled={!isUserAuthenticated}
+              className={classnames(css.radioContainer, {
+                [css.active]: payMethod === PayMethod.PayLater,
+              })}
               label={
                 <>
                   <Typography className={css.radioTitle}>Pay later</Typography>
                   <Typography className={css.radioSubtitle} variant="body2" color="text.secondary">
-                    with the first transaction
+                    {isUserAuthenticated ? 'with the first transaction' : 'Sign in required'}
                   </Typography>
                 </>
               }
               control={<Radio />}
             />
           </RadioGroup>
+          {!isUserAuthenticated && (
+            <Box mt={1}>
+              <ErrorMessage level="info">Sign in to create a Safe without immediate deployment.</ErrorMessage>
+            </Box>
+          )}
         </FormControl>
       )}
     </>

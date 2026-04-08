@@ -24,6 +24,32 @@
         ]
       }
     },
+    "/v1/auth/me": {
+      "get": {
+        "description": "Returns the authenticated user ID if a valid session cookie is present, 403 otherwise.",
+        "operationId": "authGetMeV1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authenticated user ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSession"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authenticated"
+          }
+        },
+        "summary": "Get authenticated user",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/nonce": {
       "get": {
         "description": "Generates and returns a unique nonce that must be signed by the client for authentication. The nonce is used in the Sign-In with Ethereum (SiWE) message.",
@@ -91,6 +117,35 @@
           }
         },
         "summary": "Logout user",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout/redirect": {
+      "post": {
+        "description": "Clears the authentication cookie and redirects the browser. For OIDC users, redirects through identity platform to clear their session cookie. For SiWe users, redirects directly to the app.",
+        "operationId": "authLogoutWithRedirectV1",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Redirects to identity platform logout (OIDC) or directly to the app."
+          },
+          "400": {
+            "description": "Invalid redirect URL"
+          }
+        },
+        "summary": "Logout (with redirect)",
         "tags": [
           "auth"
         ]
@@ -2527,6 +2582,130 @@
           }
         },
         "summary": "Remove member from space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/v1/users/counterfactual-safes": {
+      "post": {
+        "description": "Stores the CREATE2 deployment parameters for one or more counterfactual (undeployed) Safes. These parameters are needed to deploy the Safe later.",
+        "operationId": "counterfactualSafesCreateV1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "Counterfactual Safe creation parameters",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCounterfactualSafesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Counterfactual Safes saved successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Save counterfactual Safe creation parameters",
+        "tags": [
+          "counterfactual-safes"
+        ]
+      },
+      "get": {
+        "description": "Retrieves all counterfactual (undeployed) Safes for the authenticated user, grouped by chain ID.",
+        "operationId": "counterfactualSafesGetV1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Counterfactual Safes retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCounterfactualSafesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Get counterfactual Safes",
+        "tags": [
+          "counterfactual-safes"
+        ]
+      },
+      "delete": {
+        "description": "Removes counterfactual Safe records for the authenticated user, typically after successful deployment.",
+        "operationId": "counterfactualSafesDeleteV1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteCounterfactualSafesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Counterfactual Safes deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Counterfactual Safe not found"
+          }
+        },
+        "summary": "Delete counterfactual Safes",
+        "tags": [
+          "counterfactual-safes"
+        ]
+      }
+    },
+    "/v1/spaces/{spaceId}/counterfactual-safes": {
+      "get": {
+        "description": "Retrieves creation parameters for all counterfactual (undeployed) Safes that are associated with a space. Uses a join between space_safes and counterfactual_safes to provide full transparency on Safe ownership and deployment parameters to all space members.",
+        "operationId": "spaceCounterfactualSafesGetV1",
+        "parameters": [
+          {
+            "name": "spaceId",
+            "required": true,
+            "in": "path",
+            "description": "Space ID",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counterfactual Safes retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCounterfactualSafesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or user is not a member of this space"
+          },
+          "404": {
+            "description": "Space not found"
+          }
+        },
+        "summary": "Get counterfactual Safes in a space",
         "tags": [
           "spaces"
         ]
@@ -5398,7 +5577,7 @@
   "info": {
     "title": "Safe Client Gateway",
     "description": "",
-    "version": "main",
+    "version": "",
     "contact": {}
   },
   "tags": [],
@@ -5422,6 +5601,17 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "UserSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ]
       },
       "AuthNonce": {
@@ -5449,6 +5639,15 @@
           "message",
           "signature"
         ]
+      },
+      "LogoutDto": {
+        "type": "object",
+        "properties": {
+          "redirect_url": {
+            "type": "string",
+            "description": "Post-logout redirect URL (must be same-origin as pre-configured URL)"
+          }
+        }
       },
       "NativeToken": {
         "type": "object",
@@ -8231,6 +8430,217 @@
         },
         "required": [
           "alias"
+        ]
+      },
+      "GetCounterfactualSafeItem": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "factoryAddress": {
+            "type": "string"
+          },
+          "masterCopy": {
+            "type": "string"
+          },
+          "saltNonce": {
+            "type": "string"
+          },
+          "safeVersion": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fallbackHandler": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "paymentToken": {
+            "type": "string",
+            "nullable": true
+          },
+          "payment": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentReceiver": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "factoryAddress",
+          "masterCopy",
+          "saltNonce",
+          "safeVersion",
+          "threshold",
+          "owners",
+          "fallbackHandler",
+          "to",
+          "data",
+          "paymentToken",
+          "payment",
+          "paymentReceiver"
+        ]
+      },
+      "CounterfactualSafeDto": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "factoryAddress": {
+            "type": "string"
+          },
+          "masterCopy": {
+            "type": "string"
+          },
+          "saltNonce": {
+            "type": "string"
+          },
+          "safeVersion": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fallbackHandler": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "paymentToken": {
+            "type": "string",
+            "nullable": true
+          },
+          "payment": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentReceiver": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chainId",
+          "address",
+          "factoryAddress",
+          "masterCopy",
+          "saltNonce",
+          "safeVersion",
+          "threshold",
+          "owners",
+          "fallbackHandler",
+          "to",
+          "data",
+          "paymentReceiver"
+        ]
+      },
+      "CreateCounterfactualSafesDto": {
+        "type": "object",
+        "properties": {
+          "safes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CounterfactualSafeDto"
+            }
+          }
+        },
+        "required": [
+          "safes"
+        ]
+      },
+      "GetCounterfactualSafesResponse": {
+        "type": "object",
+        "properties": {
+          "safes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/GetCounterfactualSafeItem"
+              }
+            },
+            "example": {
+              "{chainId}": [
+                {
+                  "address": "0x...",
+                  "factoryAddress": "0x...",
+                  "masterCopy": "0x...",
+                  "saltNonce": "1712000000000",
+                  "safeVersion": "1.4.1",
+                  "threshold": 1,
+                  "owners": [
+                    "0x..."
+                  ],
+                  "fallbackHandler": "0x...",
+                  "to": "0x...",
+                  "data": "0x...",
+                  "paymentToken": null,
+                  "payment": null,
+                  "paymentReceiver": "0x..."
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "safes"
+        ]
+      },
+      "DeleteCounterfactualSafeDto": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chainId",
+          "address"
+        ]
+      },
+      "DeleteCounterfactualSafesDto": {
+        "type": "object",
+        "properties": {
+          "safes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeleteCounterfactualSafeDto"
+            }
+          }
+        },
+        "required": [
+          "safes"
         ]
       },
       "SafeList": {

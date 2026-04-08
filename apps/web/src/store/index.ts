@@ -21,6 +21,7 @@ import {
   txHistoryListener,
   txQueueListener,
   authListener,
+  counterfactualSyncListener,
 } from './slices'
 import * as slices from './slices'
 import * as hydrate from './useHydrateStore'
@@ -118,6 +119,7 @@ const listeners = [
   swapOrderListener,
   swapOrderStatusListener,
   authListener,
+  counterfactualSyncListener,
 ]
 
 export const _hydrationReducer: typeof rootReducer = (state, action) => {

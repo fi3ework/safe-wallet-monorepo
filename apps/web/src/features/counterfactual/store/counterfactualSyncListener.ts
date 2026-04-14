@@ -14,11 +14,13 @@ export const counterfactualSyncListener = (listenerMiddleware: typeof listenerMi
       const { chainId, address } = action.payload
 
       try {
-        await listenerApi.dispatch(
-          counterfactualSafesApi.endpoints.counterfactualSafesDeleteV1.initiate({
-            deleteCounterfactualSafesDto: { safes: [{ chainId, address }] },
-          }),
-        )
+        await listenerApi
+          .dispatch(
+            counterfactualSafesApi.endpoints.counterfactualSafesDeleteV1.initiate({
+              deleteCounterfactualSafesDto: { safes: [{ chainId, address }] },
+            }),
+          )
+          .unwrap()
       } catch (e) {
         console.error('[CF Sync] Failed to delete CF safe from backend', e)
       }

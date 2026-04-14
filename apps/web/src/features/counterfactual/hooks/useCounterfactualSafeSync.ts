@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppDispatch, useAppSelector } from '@/store'
-import type { RootState } from '@/store'
+import { getStoreInstance } from '@/store'
 import { isAuthenticated, selectIsStoreHydrated, lastUsedSpace, setCfSafeSynced } from '@/store/authSlice'
 import { addUndeployedSafe, selectUndeployedSafes } from '../store/undeployedSafesSlice'
 import { fromBackendDto } from '../services/counterfactualSafeMapper'
@@ -29,12 +29,18 @@ const useCounterfactualSafeSync = () => {
 
     const sync = async () => {
       try {
-        // Fetch CF safes from user endpoint and space endpoint in parallel
-        const userResult = await dispatch(counterfactualSafesApi.endpoints.counterfactualSafesGetV1.initiate(undefined))
-
-        const spaceResult = spaceId
-          ? await dispatch(spacesApi.endpoints.spaceCounterfactualSafesGetV1.initiate({ spaceId: Number(spaceId) }))
+        // Fetch CF safes from user endpoint and space endpoint
+        const userQuery = dispatch(counterfactualSafesApi.endpoints.counterfactualSafesGetV1.initiate(undefined))
+        const spaceQuery = spaceId
+          ? dispatch(spacesApi.endpoints.spaceCounterfactualSafesGetV1.initiate({ spaceId: Number(spaceId) }))
           : null
+
+        const userResponse = await userQuery.unwrap()
+        const spaceResponse = spaceQuery ? await spaceQuery.unwrap() : null
+
+        // Clean up RTK Query subscriptions
+        userQuery.unsubscribe()
+        spaceQuery?.unsubscribe()
 
         // Collect all remote safes by chain, merging user and space results
         const remoteSafesByChain: Record<string, Array<{ address: string; [key: string]: unknown }>> = {}
@@ -52,16 +58,11 @@ const useCounterfactualSafeSync = () => {
           }
         }
 
-        if ('data' in userResult && userResult.data) {
-          mergeResponse(userResult.data as GetCounterfactualSafesResponse)
-        }
-        if (spaceResult && 'data' in spaceResult && spaceResult.data) {
-          mergeResponse(spaceResult.data as GetCounterfactualSafesResponse)
-        }
+        mergeResponse(userResponse as GetCounterfactualSafesResponse)
+        mergeResponse(spaceResponse as GetCounterfactualSafesResponse | undefined)
 
-        // Read local state at sync time (not from closure) to avoid stale references
-        const currentState = dispatch((_: unknown, getState: () => RootState) => getState()) as unknown as RootState
-        const localSafes = selectUndeployedSafes(currentState)
+        // Read current state to check what's already in Redux
+        const localSafes = selectUndeployedSafes(getStoreInstance().getState())
 
         // Remote → local: add safes that exist on backend but not locally
         for (const [chainId, remoteSafes] of Object.entries(remoteSafesByChain)) {
@@ -88,7 +89,8 @@ const useCounterfactualSafeSync = () => {
         hasSynced.current = true
         dispatch(setCfSafeSynced(true))
       } catch (e) {
-        // hasSynced stays false — will retry on next render cycle
+        // hasSynced stays false — sync may run again if this effect reruns
+        // due to dependency changes or component remount
         console.error('[CF Sync] Failed to sync counterfactual safes', e)
         // Still mark as synced to unblock consumers — they'll use whatever is in Redux
         dispatch(setCfSafeSynced(true))
@@ -96,7 +98,6 @@ const useCounterfactualSafeSync = () => {
     }
 
     sync()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, isUserAuthenticated, isHydrated, spaceId])
 }
 

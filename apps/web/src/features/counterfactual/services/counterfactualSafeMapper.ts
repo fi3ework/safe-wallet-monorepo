@@ -81,7 +81,7 @@ export const fromBackendDto = (
         fallbackHandler: dto.fallbackHandler,
         to: dto.to,
         data: dto.data,
-        paymentToken: dto.paymentToken || undefined,
+        paymentToken: dto.paymentToken ?? undefined,
         payment: dto.payment != null ? dto.payment : undefined,
         paymentReceiver: dto.paymentReceiver,
       },

@@ -10,3 +10,4 @@
 export * from './typeGuards'
 export * from './safeDeployment'
 export * from './safeCreationEvents'
+export * from './counterfactualSafeMapper'

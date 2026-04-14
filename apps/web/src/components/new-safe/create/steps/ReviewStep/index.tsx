@@ -297,14 +297,16 @@ const ReviewStep = ({ data, onSubmit, onBack, setStep }: StepRenderProps<NewSafe
       gtmSetChainId(chain.chainId)
 
       if (isCounterfactualEnabled && effectivePayMethod === PayMethod.PayLater) {
+        if (successfulChains.length === 0) return
+
         await router?.push({
           pathname: AppRoutes.home,
-          query: { safe: `${data.networks[0].shortName}:${safeAddress}` },
+          query: { safe: `${successfulChains[0].chain.shortName}:${safeAddress}` },
         })
         safeCreationDispatch(SafeCreationEvent.AWAITING_EXECUTION, {
           groupKey: CF_TX_GROUP_KEY,
           safeAddress,
-          networks: data.networks,
+          networks: successfulChains.map((r) => r.chain),
         })
       }
     } catch (err) {

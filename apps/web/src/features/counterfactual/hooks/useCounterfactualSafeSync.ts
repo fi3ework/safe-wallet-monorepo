@@ -1,29 +1,27 @@
 import { useEffect, useRef } from 'react'
 import { useAppDispatch, useAppSelector } from '@/store'
 import type { RootState } from '@/store'
-import { isAuthenticated, selectIsStoreHydrated } from '@/store/authSlice'
+import { isAuthenticated, selectIsStoreHydrated, lastUsedSpace, setCfSafeSynced } from '@/store/authSlice'
 import { addUndeployedSafe, selectUndeployedSafes } from '../store/undeployedSafesSlice'
-import { isReplayedSafeProps } from '../services/typeGuards'
-import { toBackendDto, fromBackendDto } from '../services/counterfactualSafeMapper'
+import { fromBackendDto } from '../services/counterfactualSafeMapper'
 import { PayMethod } from '@safe-global/utils/features/counterfactual/types'
 import {
   cgwApi as counterfactualSafesApi,
-  type GetCounterfactualSafeItem,
   type GetCounterfactualSafesResponse,
 } from '@safe-global/store/gateway/AUTO_GENERATED/counterfactual-safes'
+import { cgwApi as spacesApi } from '@safe-global/store/gateway/AUTO_GENERATED/spaces'
 
 /**
- * Syncs counterfactual safes between localStorage (Redux) and the backend on app load.
- *
- * Merge strategy:
- * - Remote exists, local missing → add to Redux (new device recovery)
- * - Local exists, remote missing → push to backend (legacy migration)
- * - Both exist → keep local entry (preserves ephemeral status)
+ * Syncs counterfactual safes from the backend into Redux on app load.
+ * Backend is the source of truth. Fetches from both the user endpoint
+ * and the space endpoint (if user has an active space) to ensure
+ * all space members can see counterfactual safes.
  */
 const useCounterfactualSafeSync = () => {
   const dispatch = useAppDispatch()
   const isUserAuthenticated = useAppSelector(isAuthenticated)
   const isHydrated = useAppSelector(selectIsStoreHydrated)
+  const spaceId = useAppSelector(lastUsedSpace)
   const hasSynced = useRef(false)
 
   useEffect(() => {
@@ -31,14 +29,35 @@ const useCounterfactualSafeSync = () => {
 
     const sync = async () => {
       try {
-        // Fetch remote CF safes
-        const result = await dispatch(counterfactualSafesApi.endpoints.counterfactualSafesGetV1.initiate(undefined))
+        // Fetch CF safes from user endpoint and space endpoint in parallel
+        const userResult = await dispatch(counterfactualSafesApi.endpoints.counterfactualSafesGetV1.initiate(undefined))
 
-        if (!('data' in result) || !result.data) return
+        const spaceResult = spaceId
+          ? await dispatch(spacesApi.endpoints.spaceCounterfactualSafesGetV1.initiate({ spaceId: Number(spaceId) }))
+          : null
 
-        // Response shape: { safes: { [chainId]: GetCounterfactualSafeItem[] } }
-        const response = result.data as GetCounterfactualSafesResponse
-        const remoteSafesByChain = response.safes
+        // Collect all remote safes by chain, merging user and space results
+        const remoteSafesByChain: Record<string, Array<{ address: string; [key: string]: unknown }>> = {}
+
+        const mergeResponse = (response: GetCounterfactualSafesResponse | undefined) => {
+          if (!response?.safes) return
+          for (const [chainId, safes] of Object.entries(response.safes)) {
+            if (!remoteSafesByChain[chainId]) remoteSafesByChain[chainId] = []
+            for (const safe of safes) {
+              // Deduplicate by address
+              if (!remoteSafesByChain[chainId].some((s) => s.address === safe.address)) {
+                remoteSafesByChain[chainId].push(safe)
+              }
+            }
+          }
+        }
+
+        if ('data' in userResult && userResult.data) {
+          mergeResponse(userResult.data as GetCounterfactualSafesResponse)
+        }
+        if (spaceResult && 'data' in spaceResult && spaceResult.data) {
+          mergeResponse(spaceResult.data as GetCounterfactualSafesResponse)
+        }
 
         // Read local state at sync time (not from closure) to avoid stale references
         const currentState = dispatch((_: unknown, getState: () => RootState) => getState()) as unknown as RootState
@@ -52,7 +71,7 @@ const useCounterfactualSafeSync = () => {
               const { props } = fromBackendDto({
                 ...remoteSafe,
                 chainId,
-              })
+              } as Parameters<typeof fromBackendDto>[0])
               dispatch(
                 addUndeployedSafe({
                   chainId,
@@ -65,42 +84,20 @@ const useCounterfactualSafeSync = () => {
           }
         }
 
-        // Local → remote: push safes that exist locally but not on backend
-        for (const [chainId, safes] of Object.entries(localSafes)) {
-          for (const [address, safe] of Object.entries(safes)) {
-            const remoteExists = remoteSafesByChain[chainId]?.some(
-              (r: GetCounterfactualSafeItem) => r.address === address,
-            )
-            if (!remoteExists && isReplayedSafeProps(safe.props)) {
-              const dto = toBackendDto(chainId, address, safe.props)
-              if (dto) {
-                try {
-                  await dispatch(
-                    counterfactualSafesApi.endpoints.counterfactualSafesCreateV1.initiate({
-                      createCounterfactualSafesDto: { safes: [dto] },
-                    }),
-                  )
-                } catch {
-                  // Fire-and-forget: will retry on next app load
-                }
-              }
-            }
-          }
-        }
-
         // Mark as synced only after successful completion
         hasSynced.current = true
+        dispatch(setCfSafeSynced(true))
       } catch (e) {
         // hasSynced stays false — will retry on next render cycle
         console.error('[CF Sync] Failed to sync counterfactual safes', e)
+        // Still mark as synced to unblock consumers — they'll use whatever is in Redux
+        dispatch(setCfSafeSynced(true))
       }
     }
 
     sync()
-    // localSafes intentionally excluded — we read fresh state inside sync() to avoid
-    // re-triggering on every Redux state change and duplicate backend pushes on remount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, isUserAuthenticated, isHydrated])
+  }, [dispatch, isUserAuthenticated, isHydrated, spaceId])
 }
 
 export default useCounterfactualSafeSync

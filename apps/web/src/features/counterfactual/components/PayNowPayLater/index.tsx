@@ -5,6 +5,7 @@ import { useNativeTokenDisplay } from '@/hooks/useNativeTokenDisplay'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import {
   Box,
+  CircularProgress,
   FormControl,
   FormControlLabel,
   List,
@@ -18,6 +19,9 @@ import {
 import css from './styles.module.css'
 import ErrorMessage from '@/components/tx/ErrorMessage'
 import { PayMethod } from '@safe-global/utils/features/counterfactual/types'
+import { useSiwe } from '@/services/siwe/useSiwe'
+import { useAppDispatch } from '@/store'
+import { setAuthenticated } from '@/store/authSlice'
 
 const PayNowPayLater = ({
   totalFee,
@@ -35,9 +39,20 @@ const PayNowPayLater = ({
   isUserAuthenticated?: boolean
 }) => {
   const chain = useCurrentChain()
+  const dispatch = useAppDispatch()
   const { showGasFeeEstimation, showStablecoinFeeInfo } = useNativeTokenDisplay()
+  const { signIn, loading: signingIn } = useSiwe()
 
-  const onChoosePayMethod = (_: ChangeEvent<HTMLInputElement>, newPayMethod: string) => {
+  const onChoosePayMethod = async (_: ChangeEvent<HTMLInputElement>, newPayMethod: string) => {
+    if (newPayMethod === PayMethod.PayLater && !isUserAuthenticated) {
+      const result = await signIn()
+      if (result && !result.error) {
+        const oneDayInMs = 24 * 60 * 60 * 1000
+        dispatch(setAuthenticated(Date.now() + oneDayInMs))
+        setPayMethod(PayMethod.PayLater)
+      }
+      return
+    }
     setPayMethod(newPayMethod as PayMethod)
   }
 
@@ -125,15 +140,17 @@ const PayNowPayLater = ({
               data-testid="connected-wallet-execution-method"
               sx={{ flex: 1 }}
               value={PayMethod.PayLater}
-              disabled={!isUserAuthenticated}
+              disabled={signingIn}
               className={classnames(css.radioContainer, {
                 [css.active]: payMethod === PayMethod.PayLater,
               })}
               label={
                 <>
-                  <Typography className={css.radioTitle}>Pay later</Typography>
+                  <Typography className={css.radioTitle}>
+                    Pay later {signingIn && <CircularProgress size={14} sx={{ ml: 0.5 }} />}
+                  </Typography>
                   <Typography className={css.radioSubtitle} variant="body2" color="text.secondary">
-                    {isUserAuthenticated ? 'with the first transaction' : 'Sign in required'}
+                    {isUserAuthenticated ? 'with the first transaction' : 'Sign in to enable'}
                   </Typography>
                 </>
               }
@@ -142,7 +159,24 @@ const PayNowPayLater = ({
           </RadioGroup>
           {!isUserAuthenticated && (
             <Box mt={1}>
-              <ErrorMessage level="info">Sign in to create a Safe without immediate deployment.</ErrorMessage>
+              <ErrorMessage level="info">
+                <Typography
+                  variant="body2"
+                  component="span"
+                  onClick={async () => {
+                    const result = await signIn()
+                    if (result && !result.error) {
+                      const oneDayInMs = 24 * 60 * 60 * 1000
+                      dispatch(setAuthenticated(Date.now() + oneDayInMs))
+                      setPayMethod(PayMethod.PayLater)
+                    }
+                  }}
+                  sx={{ color: 'primary.main', cursor: 'pointer', textDecoration: 'underline', fontWeight: 'bold' }}
+                >
+                  Sign in
+                </Typography>{' '}
+                to create a Safe without immediate deployment.
+              </ErrorMessage>
             </Box>
           )}
         </FormControl>

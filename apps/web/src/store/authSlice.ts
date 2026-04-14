@@ -6,12 +6,14 @@ type AuthPayload = {
   sessionExpiresAt: number | null
   lastUsedSpace: string | null
   isStoreHydrated: boolean
+  cfSafeSynced: boolean
 }
 
 const initialState: AuthPayload = {
   sessionExpiresAt: null,
   lastUsedSpace: null,
   isStoreHydrated: false,
+  cfSafeSynced: false,
 }
 
 export const authSlice = createSlice({
@@ -29,10 +31,14 @@ export const authSlice = createSlice({
     setLastUsedSpace: (state, { payload }: PayloadAction<AuthPayload['lastUsedSpace']>) => {
       state.lastUsedSpace = payload
     },
+
+    setCfSafeSynced: (state, { payload }: PayloadAction<boolean>) => {
+      state.cfSafeSynced = payload
+    },
   },
 })
 
-export const { setAuthenticated, setUnauthenticated, setLastUsedSpace } = authSlice.actions
+export const { setAuthenticated, setUnauthenticated, setLastUsedSpace, setCfSafeSynced } = authSlice.actions
 
 export const isAuthenticated = (state: RootState): boolean => {
   return !!state.auth.sessionExpiresAt && state.auth.sessionExpiresAt > Date.now()
@@ -44,6 +50,10 @@ export const lastUsedSpace = (state: RootState) => {
 
 export const selectIsStoreHydrated = (state: RootState): boolean => {
   return state.auth.isStoreHydrated
+}
+
+export const selectCfSafeSynced = (state: RootState): boolean => {
+  return state.auth.cfSafeSynced
 }
 
 export const authListener = (listenerMiddleware: typeof listenerMiddlewareInstance) => {

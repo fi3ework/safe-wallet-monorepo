@@ -12,6 +12,7 @@ import { Errors, logError } from '@/services/exceptions'
 import { POLLING_INTERVAL } from '@/config/constants'
 import { useCurrentChain } from '../useChains'
 import { useSafeAddressFromUrl } from '../useSafeAddressFromUrl'
+import { isAuthenticated, selectCfSafeSynced, selectIsStoreHydrated } from '@/store/authSlice'
 
 const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
   const address = useSafeAddressFromUrl()
@@ -21,7 +22,14 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
   const isStoredSafeValid = safe.chainId === chainId && safe.address.value === address
   const cache = isStoredSafeValid ? safe : undefined
   const undeployedSafe = useAppSelector((state) => selectUndeployedSafe(state, chainId, address))
+  const isUserAuthenticated = useAppSelector(isAuthenticated)
+  const isHydrated = useAppSelector(selectIsStoreHydrated)
+  const cfSynced = useAppSelector(selectCfSafeSynced)
   const { getUndeployedSafeInfo, $isReady } = useLoadFeature(CounterfactualFeature)
+
+  // Wait for CF sync before reporting errors for safes not found on-chain.
+  // Also wait while store is hydrating — we don't yet know if user is authenticated.
+  const awaitingCfSync = !isHydrated || (isUserAuthenticated && !cfSynced)
 
   const [undeployedData, undeployedError] = useAsync<ExtendedSafeInfo | undefined>(async () => {
     if (!undeployedSafe || !chain || !$isReady) return
@@ -46,18 +54,19 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
 
   const cgwDataWithDeployed = cgwData ? { ...cgwData, deployed: true } : undefined
 
-  // Log errors
+  // Log errors only when not waiting for CF sync and no CF fallback
   useEffect(() => {
-    if (cgwError) {
+    if (cgwError && !awaitingCfSync && !undeployedSafe) {
       logError(Errors._600, 'message' in cgwError ? String(cgwError.message) : 'Failed to load safe info')
     }
-  }, [cgwError])
+  }, [cgwError, awaitingCfSync, undeployedSafe])
 
   // Return stored SafeInfo between polls
   const safeData = cgwDataWithDeployed ?? undeployedData ?? cache
   // Convert RTK Query error to standard Error for AsyncResult compatibility
   const error = useMemo(() => {
-    if (cgwError) {
+    // Suppress CGW 404 while waiting for CF sync or when CF data exists in Redux
+    if (cgwError && !awaitingCfSync && !undeployedSafe) {
       const errorMessage =
         'message' in cgwError
           ? String(cgwError.message)
@@ -67,9 +76,9 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
       return new Error(errorMessage)
     }
     return undeployedSafe ? undeployedError : undefined
-  }, [cgwError, undeployedSafe, undeployedError])
+  }, [cgwError, undeployedSafe, undeployedError, awaitingCfSync])
 
-  const loading = cgwLoading
+  const loading = cgwLoading || awaitingCfSync
 
   return useMemo(() => [safeData, error, loading], [safeData, error, loading])
 }

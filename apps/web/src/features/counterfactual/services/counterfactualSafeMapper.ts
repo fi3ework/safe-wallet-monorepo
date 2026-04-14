@@ -36,7 +36,7 @@ export const toBackendDto = (
 
   const { safeAccountConfig } = props
 
-  return {
+  const dto: BackendCfSafeDto = {
     chainId,
     address,
     factoryAddress: props.factoryAddress,
@@ -48,10 +48,17 @@ export const toBackendDto = (
     fallbackHandler: safeAccountConfig.fallbackHandler,
     to: safeAccountConfig.to,
     data: safeAccountConfig.data,
-    paymentToken: safeAccountConfig.paymentToken,
-    payment: safeAccountConfig.payment,
     paymentReceiver: safeAccountConfig.paymentReceiver,
   }
+
+  if (safeAccountConfig.paymentToken) {
+    dto.paymentToken = safeAccountConfig.paymentToken
+  }
+  if (safeAccountConfig.payment != null) {
+    dto.payment = safeAccountConfig.payment
+  }
+
+  return dto
 }
 
 /**

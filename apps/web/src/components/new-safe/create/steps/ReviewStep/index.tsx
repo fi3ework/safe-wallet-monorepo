@@ -63,7 +63,7 @@ import NetworkWarning from '../../NetworkWarning'
 import { useAllSafes } from '@/hooks/safes'
 import uniq from 'lodash/uniq'
 import { selectRpc } from '@/store/settingsSlice'
-import { isAuthenticated } from '@/store/authSlice'
+import { isAuthenticated, lastUsedSpace } from '@/store/authSlice'
 import { AppRoutes } from '@/config/routes'
 import type { CreateSafeResult, ReplayedSafeProps } from '@safe-global/utils/features/counterfactual/store/types'
 import { createWeb3ReadOnly } from '@/hooks/wallets/web3'
@@ -77,6 +77,9 @@ import {
 import { PayMethod } from '@safe-global/utils/features/counterfactual/types'
 import { type TransactionOptions } from '@safe-global/types-kit'
 import { getTotalFeeFormatted } from '@safe-global/utils/hooks/useDefaultGasPrice'
+import { toBackendDto } from '@/features/counterfactual/services/counterfactualSafeMapper'
+import { cgwApi as counterfactualSafesApi } from '@safe-global/store/gateway/AUTO_GENERATED/counterfactual-safes'
+import { cgwApi as spacesApi } from '@safe-global/store/gateway/AUTO_GENERATED/spaces'
 
 export const NetworkFee = ({
   totalFee,
@@ -189,6 +192,7 @@ const ReviewStep = ({ data, onSubmit, onBack, setStep }: StepRenderProps<NewSafe
   const [submitError, setSubmitError] = useState<string>()
   const isCounterfactualEnabled = useHasFeature(FEATURES.COUNTERFACTUAL)
   const isUserAuthenticated = useAppSelector(isAuthenticated)
+  const spaceId = useAppSelector(lastUsedSpace)
   const isEIP1559 = chain && hasFeature(chain, FEATURES.EIP1559)
   const { showGasFeeEstimation, showInsufficientFundsWarning, showFeeInConfirmationText } = chain
     ? getNativeTokenDisplay(chain)
@@ -335,6 +339,31 @@ const ReviewStep = ({ data, onSubmit, onBack, setStep }: StepRenderProps<NewSafe
         gtmSetSafeAddress(safeAddress)
 
         trackEvent({ ...OVERVIEW_EVENTS.PROCEED_WITH_TX, label: 'counterfactual', category: CREATE_SAFE_CATEGORY })
+
+        // POST to backend first — block until it succeeds
+        const dto = toBackendDto(chain.chainId, safeAddress, props)
+        if (dto) {
+          const result = await dispatch(
+            counterfactualSafesApi.endpoints.counterfactualSafesCreateV1.initiate({
+              createCounterfactualSafesDto: { safes: [dto] },
+            }),
+          )
+          if ('error' in result) {
+            throw new Error('Failed to save Safe Account to backend')
+          }
+
+          // Add to current space if user has one
+          if (spaceId) {
+            await dispatch(
+              spacesApi.endpoints.spaceSafesCreateV1.initiate({
+                spaceId: Number(spaceId),
+                createSpaceSafesDto: { safes: [{ chainId: chain.chainId, address: safeAddress }] },
+              }),
+            )
+          }
+        }
+
+        // Only add to Redux after backend confirms
         replayCounterfactualSafeDeployment(chain.chainId, safeAddress, props, data.name, dispatch, effectivePayMethod)
 
         return { chain, safeAddress, success: true }

@@ -66,7 +66,13 @@ describe('ReviewStep', () => {
 
     render(<ReviewStep data={mockData} onSubmit={jest.fn()} onBack={jest.fn()} setStep={jest.fn()} />, {
       initialReduxState: {
-        auth: { sessionExpiresAt: Date.now() + 60000, lastUsedSpace: null, isStoreHydrated: true, cfSafeSynced: false },
+        auth: {
+          sessionExpiresAt: Date.now() + 60000,
+          lastUsedSpace: null,
+          isStoreHydrated: true,
+          cfSafeSynced: false,
+          isOidcLoginPending: false,
+        },
       },
     })
 

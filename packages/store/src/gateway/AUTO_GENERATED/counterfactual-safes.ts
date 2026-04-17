@@ -57,12 +57,12 @@ export type CounterfactualSafeDto = {
   safeVersion: string
   threshold: number
   owners: string[]
-  fallbackHandler: string
-  to: string
+  fallbackHandler?: string | null
+  to?: string | null
   data: string
   paymentToken?: string | null
-  payment?: number | null
-  paymentReceiver: string
+  payment?: string | null
+  paymentReceiver?: string | null
 }
 export type CreateCounterfactualSafesDto = {
   safes: CounterfactualSafeDto[]
@@ -75,12 +75,12 @@ export type GetCounterfactualSafeItem = {
   safeVersion: string
   threshold: number
   owners: string[]
-  fallbackHandler: string
-  to: string
+  fallbackHandler: string | null
+  to: string | null
   data: string
   paymentToken: string | null
-  payment: number | null
-  paymentReceiver: string
+  payment: string | null
+  paymentReceiver: string | null
 }
 export type GetCounterfactualSafesResponse = {
   safes: {

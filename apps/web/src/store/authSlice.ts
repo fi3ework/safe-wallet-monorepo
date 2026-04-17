@@ -1,12 +1,14 @@
 import type { listenerMiddlewareInstance, RootState } from '@/store/index'
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import { cgwClient } from '@safe-global/store/gateway/cgwClient'
+import { cgwApi as spacesApi } from '@safe-global/store/gateway/AUTO_GENERATED/spaces'
+import { cgwApi as usersApi } from '@safe-global/store/gateway/AUTO_GENERATED/users'
 
 type AuthPayload = {
   sessionExpiresAt: number | null
   lastUsedSpace: string | null
   isStoreHydrated: boolean
   cfSafeSynced: boolean
+  isOidcLoginPending: boolean
 }
 
 const initialState: AuthPayload = {
@@ -14,6 +16,7 @@ const initialState: AuthPayload = {
   lastUsedSpace: null,
   isStoreHydrated: false,
   cfSafeSynced: false,
+  isOidcLoginPending: false,
 }
 
 export const authSlice = createSlice({
@@ -35,10 +38,15 @@ export const authSlice = createSlice({
     setCfSafeSynced: (state, { payload }: PayloadAction<boolean>) => {
       state.cfSafeSynced = payload
     },
+
+    setIsOidcLoginPending: (state, { payload }: PayloadAction<boolean>) => {
+      state.isOidcLoginPending = payload
+    },
   },
 })
 
-export const { setAuthenticated, setUnauthenticated, setLastUsedSpace, setCfSafeSynced } = authSlice.actions
+export const { setAuthenticated, setUnauthenticated, setLastUsedSpace, setCfSafeSynced, setIsOidcLoginPending } =
+  authSlice.actions
 
 export const isAuthenticated = (state: RootState): boolean => {
   return !!state.auth.sessionExpiresAt && state.auth.sessionExpiresAt > Date.now()
@@ -56,12 +64,16 @@ export const selectCfSafeSynced = (state: RootState): boolean => {
   return state.auth.cfSafeSynced
 }
 
+export const selectIsOidcLoginPending = (state: RootState): boolean => {
+  return state.auth.isOidcLoginPending
+}
+
 export const authListener = (listenerMiddleware: typeof listenerMiddlewareInstance) => {
   listenerMiddleware.startListening({
     actionCreator: authSlice.actions.setUnauthenticated,
     effect: (_action, { dispatch }) => {
-      // @ts-ignore TS2322: Type string is not assignable to type FullTagDescription<never>
-      dispatch(cgwClient.util.invalidateTags(['spaces', 'users']))
+      dispatch(spacesApi.util.invalidateTags(['spaces']))
+      dispatch(usersApi.util.invalidateTags(['users']))
     },
   })
 }

@@ -149,7 +149,13 @@ export const _hydrationReducer: typeof rootReducer = (state, action) => {
 
     // Mark the store as hydrated so guards wait for persisted auth state.
     // Reset cfSafeSynced so consumers wait for a fresh backend sync each page load.
-    nextState.auth = { ...nextState.auth, isStoreHydrated: true, cfSafeSynced: false }
+    // Reset isOidcLoginPending to avoid stale state from a previous session.
+    nextState.auth = {
+      ...nextState.auth,
+      isStoreHydrated: true,
+      cfSafeSynced: false,
+      isOidcLoginPending: false,
+    }
 
     return nextState
   }

@@ -38,6 +38,7 @@ describe('store', () => {
         auth: {
           isStoreHydrated: true,
           cfSafeSynced: false,
+          isOidcLoginPending: false,
         },
       })
     })
@@ -107,6 +108,7 @@ describe('store', () => {
         auth: {
           isStoreHydrated: true,
           cfSafeSynced: false,
+          isOidcLoginPending: false,
         },
       })
     })
@@ -133,6 +135,7 @@ describe('store', () => {
         auth: {
           isStoreHydrated: true,
           cfSafeSynced: false,
+          isOidcLoginPending: false,
         },
       })
 

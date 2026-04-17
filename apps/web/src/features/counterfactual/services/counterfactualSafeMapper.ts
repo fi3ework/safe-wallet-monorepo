@@ -19,7 +19,7 @@ export type BackendCfSafeDto = {
   to: string
   data: string
   paymentToken?: string | null
-  payment?: number | null
+  payment?: string | null
   paymentReceiver: string
 }
 
@@ -55,7 +55,7 @@ export const toBackendDto = (
     dto.paymentToken = safeAccountConfig.paymentToken
   }
   if (safeAccountConfig.payment != null) {
-    dto.payment = safeAccountConfig.payment
+    dto.payment = String(safeAccountConfig.payment)
   }
 
   return dto
@@ -82,7 +82,7 @@ export const fromBackendDto = (
         to: dto.to,
         data: dto.data,
         paymentToken: dto.paymentToken ?? undefined,
-        payment: dto.payment != null ? dto.payment : undefined,
+        payment: dto.payment != null ? Number(dto.payment) : undefined,
         paymentReceiver: dto.paymentReceiver,
       },
     },

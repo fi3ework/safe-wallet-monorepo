@@ -51,7 +51,7 @@ describe('counterfactualSafeMapper', () => {
         to: '0xSetupTo',
         data: '0xSetupData',
         paymentToken: '0xPaymentToken',
-        payment: 100,
+        payment: '100',
         paymentReceiver: '0xPaymentReceiver',
       })
     })

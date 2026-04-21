@@ -29,6 +29,8 @@ export const authSlice = createSlice({
 
     setUnauthenticated: (state) => {
       state.sessionExpiresAt = null
+      // Reset so CF sync re-runs on next sign-in
+      state.cfSafeSynced = false
     },
 
     setLastUsedSpace: (state, { payload }: PayloadAction<AuthPayload['lastUsedSpace']>) => {

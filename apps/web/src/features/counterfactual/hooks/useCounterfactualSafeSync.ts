@@ -22,10 +22,23 @@ const useCounterfactualSafeSync = () => {
   const isUserAuthenticated = useAppSelector(isAuthenticated)
   const isHydrated = useAppSelector(selectIsStoreHydrated)
   const spaceId = useAppSelector(lastUsedSpace)
-  const hasSynced = useRef(false)
+  // Track the last (auth + space) combination we synced. Resyncs when either changes.
+  const lastSyncedKey = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!isUserAuthenticated || !isHydrated || hasSynced.current) return
+    if (!isUserAuthenticated || !isHydrated) {
+      // Reset when user signs out so we re-sync on next sign-in
+      lastSyncedKey.current = null
+      return
+    }
+
+    const syncKey = `${spaceId ?? ''}`
+    if (lastSyncedKey.current === syncKey) return
+
+    // Signal consumers to wait again when switching spaces
+    if (lastSyncedKey.current !== null) {
+      dispatch(setCfSafeSynced(false))
+    }
 
     const sync = async () => {
       try {
@@ -42,24 +55,29 @@ const useCounterfactualSafeSync = () => {
         userQuery.unsubscribe()
         spaceQuery?.unsubscribe()
 
-        // Collect all remote safes by chain, merging user and space results
-        const remoteSafesByChain: Record<string, Array<{ address: string; [key: string]: unknown }>> = {}
+        type RemoteSafe = { address: string; isCreator: boolean; [key: string]: unknown }
 
-        const mergeResponse = (response: GetCounterfactualSafesResponse | undefined) => {
+        // Collect safes by chain. Entries from the user endpoint are owned by the
+        // current user (isCreator=true). Entries only seen via the space endpoint
+        // belong to another space member (isCreator=false). If a safe appears in
+        // both responses, the user-endpoint entry wins.
+        const remoteSafesByChain: Record<string, RemoteSafe[]> = {}
+
+        const mergeResponse = (response: GetCounterfactualSafesResponse | undefined, isCreator: boolean) => {
           if (!response?.safes) return
           for (const [chainId, safes] of Object.entries(response.safes)) {
             if (!remoteSafesByChain[chainId]) remoteSafesByChain[chainId] = []
             for (const safe of safes) {
-              // Deduplicate by address
               if (!remoteSafesByChain[chainId].some((s) => s.address === safe.address)) {
-                remoteSafesByChain[chainId].push(safe)
+                remoteSafesByChain[chainId].push({ ...safe, isCreator })
               }
             }
           }
         }
 
-        mergeResponse(userResponse as GetCounterfactualSafesResponse)
-        mergeResponse(spaceResponse as GetCounterfactualSafesResponse | undefined)
+        // Order matters: user first so its isCreator=true wins on collisions.
+        mergeResponse(userResponse as GetCounterfactualSafesResponse, true)
+        mergeResponse(spaceResponse as GetCounterfactualSafesResponse | undefined, false)
 
         // Read current state to check what's already in Redux
         const localSafes = selectUndeployedSafes(getStoreInstance().getState())
@@ -72,27 +90,26 @@ const useCounterfactualSafeSync = () => {
               const { props } = fromBackendDto({
                 ...remoteSafe,
                 chainId,
-              } as Parameters<typeof fromBackendDto>[0])
+              } as unknown as Parameters<typeof fromBackendDto>[0])
               dispatch(
                 addUndeployedSafe({
                   chainId,
                   address: remoteSafe.address,
                   type: PayMethod.PayLater,
                   safeProps: props,
+                  isCreator: remoteSafe.isCreator,
                 }),
               )
             }
           }
         }
 
-        // Mark as synced only after successful completion
-        hasSynced.current = true
+        lastSyncedKey.current = syncKey
         dispatch(setCfSafeSynced(true))
       } catch (e) {
-        // hasSynced stays false — sync may run again if this effect reruns
-        // due to dependency changes or component remount
         console.error('[CF Sync] Failed to sync counterfactual safes', e)
-        // Still mark as synced to unblock consumers — they'll use whatever is in Redux
+        // Unblock consumers on failure and record the attempt so we don't retry in a tight loop
+        lastSyncedKey.current = syncKey
         dispatch(setCfSafeSynced(true))
       }
     }

@@ -36,6 +36,13 @@ describe('authSlice', () => {
 
       expect(state.sessionExpiresAt).toBeNull()
     })
+
+    it('should reset cfSafeSynced to false', () => {
+      const syncedState = reducer(undefined, setCfSafeSynced(true))
+      const state = reducer(syncedState, setUnauthenticated())
+
+      expect(state.cfSafeSynced).toBe(false)
+    })
   })
 
   describe('setLastUsedSpace', () => {

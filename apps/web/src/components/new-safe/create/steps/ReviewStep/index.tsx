@@ -354,14 +354,17 @@ const ReviewStep = ({ data, onSubmit, onBack, setStep }: StepRenderProps<NewSafe
             throw new Error('Failed to save Safe Account to backend')
           }
 
-          // Add to current space if user has one
+          // Add to current space if user has one — blocking so space members see the safe
           if (spaceId) {
-            await dispatch(
+            const spaceResult = await dispatch(
               spacesApi.endpoints.spaceSafesCreateV1.initiate({
                 spaceId: Number(spaceId),
                 createSpaceSafesDto: { safes: [{ chainId: chain.chainId, address: safeAddress }] },
               }),
             )
+            if ('error' in spaceResult) {
+              throw new Error('Failed to add Safe Account to space')
+            }
           }
         }
 

@@ -1,7 +1,7 @@
-import { selectUndeployedSafe } from '@/features/counterfactual/store'
+import { removeUndeployedSafe, selectUndeployedSafe } from '@/features/counterfactual/store'
 import { CounterfactualFeature } from '@/features/counterfactual'
 import { useLoadFeature } from '@/features/__core__'
-import { useAppSelector } from '@/store'
+import { useAppDispatch, useAppSelector } from '@/store'
 import { useEffect, useMemo } from 'react'
 import { useSafesGetSafeV1Query } from '@safe-global/store/gateway/AUTO_GENERATED/safes'
 import type { ExtendedSafeInfo } from '@safe-global/store/slices/SafeInfo/types'
@@ -15,6 +15,7 @@ import { useSafeAddressFromUrl } from '../useSafeAddressFromUrl'
 import { isAuthenticated, selectCfSafeSynced, selectIsStoreHydrated } from '@/store/authSlice'
 
 const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
+  const dispatch = useAppDispatch()
   const address = useSafeAddressFromUrl()
   const chainId = useChainId()
   const chain = useCurrentChain()
@@ -54,19 +55,33 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
 
   const cgwDataWithDeployed = cgwData ? { ...cgwData, deployed: true } : undefined
 
-  // Log errors only when not waiting for CF sync and no CF fallback
+  // Only 404s are suppressed during CF sync — real errors (500, network) must still surface.
+  const isCgw404 = !!cgwError && 'status' in cgwError && cgwError.status === 404
+  const suppressCgwError = awaitingCfSync && isCgw404
+
+  // Log errors only when not suppressing (CF sync + 404) and no CF fallback
   useEffect(() => {
-    if (cgwError && !awaitingCfSync && !undeployedSafe) {
+    if (cgwError && !suppressCgwError && !undeployedSafe) {
       logError(Errors._600, 'message' in cgwError ? String(cgwError.message) : 'Failed to load safe info')
     }
-  }, [cgwError, awaitingCfSync, undeployedSafe])
+  }, [cgwError, suppressCgwError, undeployedSafe])
+
+  // Self-heal: if the safe is deployed on-chain (backend returned SafeInfo) but a
+  // counterfactual entry still exists locally, remove it. The listener propagates
+  // the DELETE to the backend best-effort. Covers: tab closed mid-activation,
+  // prior DELETE failed, stale entry synced from another member of a space.
+  useEffect(() => {
+    if (cgwData && undeployedSafe && chainId && address) {
+      dispatch(removeUndeployedSafe({ chainId, address }))
+    }
+  }, [cgwData, undeployedSafe, chainId, address, dispatch])
 
   // Return stored SafeInfo between polls
   const safeData = cgwDataWithDeployed ?? undeployedData ?? cache
   // Convert RTK Query error to standard Error for AsyncResult compatibility
   const error = useMemo(() => {
-    // Suppress CGW 404 while waiting for CF sync or when CF data exists in Redux
-    if (cgwError && !awaitingCfSync && !undeployedSafe) {
+    // Suppress only CGW 404 while waiting for CF sync, or when CF data exists in Redux
+    if (cgwError && !suppressCgwError && !undeployedSafe) {
       const errorMessage =
         'message' in cgwError
           ? String(cgwError.message)
@@ -76,7 +91,7 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
       return new Error(errorMessage)
     }
     return undeployedSafe ? undeployedError : undefined
-  }, [cgwError, undeployedSafe, undeployedError, awaitingCfSync])
+  }, [cgwError, undeployedSafe, undeployedError, suppressCgwError])
 
   const loading = cgwLoading || awaitingCfSync
 

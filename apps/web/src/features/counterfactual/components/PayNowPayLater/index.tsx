@@ -43,14 +43,19 @@ const PayNowPayLater = ({
   const { showGasFeeEstimation, showStablecoinFeeInfo } = useNativeTokenDisplay()
   const { signIn, loading: signingIn } = useSiwe()
 
+  const signInAndSelectPayLater = async () => {
+    if (signingIn) return
+    const result = await signIn()
+    if (result && !result.error) {
+      const oneDayInMs = 24 * 60 * 60 * 1000
+      dispatch(setAuthenticated(Date.now() + oneDayInMs))
+      setPayMethod(PayMethod.PayLater)
+    }
+  }
+
   const onChoosePayMethod = async (_: ChangeEvent<HTMLInputElement>, newPayMethod: string) => {
     if (newPayMethod === PayMethod.PayLater && !isUserAuthenticated) {
-      const result = await signIn()
-      if (result && !result.error) {
-        const oneDayInMs = 24 * 60 * 60 * 1000
-        dispatch(setAuthenticated(Date.now() + oneDayInMs))
-        setPayMethod(PayMethod.PayLater)
-      }
+      await signInAndSelectPayLater()
       return
     }
     setPayMethod(newPayMethod as PayMethod)
@@ -163,15 +168,14 @@ const PayNowPayLater = ({
                 <Typography
                   variant="body2"
                   component="span"
-                  onClick={async () => {
-                    const result = await signIn()
-                    if (result && !result.error) {
-                      const oneDayInMs = 24 * 60 * 60 * 1000
-                      dispatch(setAuthenticated(Date.now() + oneDayInMs))
-                      setPayMethod(PayMethod.PayLater)
-                    }
+                  onClick={signInAndSelectPayLater}
+                  sx={{
+                    color: 'primary.main',
+                    cursor: signingIn ? 'default' : 'pointer',
+                    textDecoration: 'underline',
+                    fontWeight: 'bold',
+                    opacity: signingIn ? 0.6 : 1,
                   }}
-                  sx={{ color: 'primary.main', cursor: 'pointer', textDecoration: 'underline', fontWeight: 'bold' }}
                 >
                   Sign in
                 </Typography>{' '}

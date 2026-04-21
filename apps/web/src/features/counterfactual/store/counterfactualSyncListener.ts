@@ -13,6 +13,19 @@ export const counterfactualSyncListener = (listenerMiddleware: typeof listenerMi
 
       const { chainId, address } = action.payload
 
+      // Look up the entry in the *pre-action* state — by the time this effect
+      // runs, the reducer has already removed it from current state. Backend
+      // DELETE rejects non-creators with 40x, so skip the call for safes the
+      // current user didn't create (e.g. ones synced from a space endpoint).
+      // Read the raw slice directly (no memoized selector) to keep the check
+      // dependency-free and easy to test.
+      const originalState = listenerApi.getOriginalState() as RootState
+      const removed = originalState.undeployedSafes?.[chainId]?.[address]
+      // Treat undefined as `true` for backwards compatibility with entries
+      // persisted before the isCreator flag existed.
+      const wasCreator = removed?.isCreator !== false
+      if (!wasCreator) return
+
       try {
         await listenerApi
           .dispatch(

@@ -49,8 +49,8 @@ describe('EthHashInfo', () => {
       address: MOCK_SAFE_ADDRESS,
       createdBy: '0x123',
       lastUpdatedBy: '0x123',
-      createdAt: {},
-      updatedAt: {},
+      createdAt: '',
+      updatedAt: '',
       source: ContactSource.local,
     }))
 

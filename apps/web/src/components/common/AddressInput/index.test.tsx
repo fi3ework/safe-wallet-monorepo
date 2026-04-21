@@ -289,8 +289,8 @@ describe('AddressInput tests', () => {
       chainIds: [mockChainId],
       createdBy: '',
       lastUpdatedBy: '',
-      createdAt: {},
-      updatedAt: {},
+      createdAt: '',
+      updatedAt: '',
       source: ContactSource.local,
     }
 
@@ -317,8 +317,8 @@ describe('AddressInput tests', () => {
       chainIds: [mockChainId],
       createdBy: '',
       lastUpdatedBy: '',
-      createdAt: {},
-      updatedAt: {},
+      createdAt: '',
+      updatedAt: '',
       source: ContactSource.local,
     }
 
@@ -354,8 +354,8 @@ describe('AddressInput tests', () => {
       chainIds: [mockChainId],
       createdBy: '',
       lastUpdatedBy: '',
-      createdAt: {},
-      updatedAt: {},
+      createdAt: '',
+      updatedAt: '',
       source: ContactSource.local,
     }
 

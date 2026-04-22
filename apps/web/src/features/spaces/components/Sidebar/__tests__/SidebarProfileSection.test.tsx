@@ -47,6 +47,13 @@ jest.mock('@/components/ui/skeleton', () => ({
   Skeleton: ({ className }: { className?: string }) => <div data-testid="skeleton" className={className} />,
 }))
 
+jest.mock('@/components/ui/avatar', () => ({
+  Avatar: ({ children, 'data-testid': testId }: { children: ReactNode; 'data-testid'?: string }) => (
+    <div data-testid={testId}>{children}</div>
+  ),
+  AvatarFallback: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}))
+
 jest.mock('@/features/spaces/components/InitialsAvatar', () => ({
   __esModule: true,
   default: ({ name }: { name: string }) => <div data-testid="initials-avatar">{name}</div>,
@@ -216,13 +223,42 @@ describe('SidebarProfileSection', () => {
     mockUseCurrentMemberProfile.mockReturnValue({
       membership: activeMember,
       signerAddress,
+      email: undefined,
       isLoading: false,
     })
 
     render(<SidebarProfileSection />)
 
     const shortened = `${signerAddress.slice(0, 6)}...${signerAddress.slice(-4)}`
-    expect(screen.getByText(shortened)).toBeInTheDocument()
+    expect(screen.getAllByText(shortened).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('shows email with avatar when email is present', () => {
+    const email = faker.internet.email().toLowerCase()
+    mockUseCurrentMemberProfile.mockReturnValue({
+      membership: activeMember,
+      signerAddress: faker.finance.ethereumAddress(),
+      email,
+      isLoading: false,
+    })
+
+    render(<SidebarProfileSection />)
+
+    expect(screen.getAllByText(email).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByTestId('sidebar-profile-avatar')).toBeInTheDocument()
+  })
+
+  it('shows avatar when member name is the displayed identity', () => {
+    mockUseCurrentMemberProfile.mockReturnValue({
+      membership: activeMember,
+      signerAddress: undefined,
+      email: undefined,
+      isLoading: false,
+    })
+
+    render(<SidebarProfileSection />)
+
+    expect(screen.getByTestId('sidebar-profile-avatar')).toBeInTheDocument()
   })
 
   it('shows member name in popover when signerAddress is absent', () => {

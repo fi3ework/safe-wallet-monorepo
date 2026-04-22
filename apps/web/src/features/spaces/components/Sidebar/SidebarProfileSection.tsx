@@ -3,6 +3,7 @@ import { SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/utils/cn'
 import { LogOut, User } from 'lucide-react'
 import { useCurrentMemberProfile, MemberStatus } from '@/features/spaces'
@@ -12,16 +13,16 @@ import InitialsAvatar from '../InitialsAvatar'
 import css from './styles.module.css'
 
 export interface SidebarProfileViewProps {
-  memberName: string
   displayName: string
   role: string
+  showAvatar: boolean
   onSignOut: () => void
 }
 
 export const SidebarProfileView = ({
-  memberName,
   displayName,
   role,
+  showAvatar,
   onSignOut,
 }: SidebarProfileViewProps): ReactElement => (
   <>
@@ -40,10 +41,18 @@ export const SidebarProfileView = ({
                 />
               }
             >
-              <span className={css.profileTriggerAvatar}>
-                <User className="size-4" aria-hidden="true" />
+              {showAvatar ? (
+                <Avatar size="sm" data-testid="sidebar-profile-avatar">
+                  <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
+                </Avatar>
+              ) : (
+                <span className={css.profileTriggerAvatar}>
+                  <User className="size-4" aria-hidden="true" />
+                </span>
+              )}
+              <span className={css.profileName} title={displayName}>
+                {displayName}
               </span>
-              <span className={css.profileName}>{memberName}</span>
             </PopoverTrigger>
 
             <PopoverContent
@@ -54,7 +63,7 @@ export const SidebarProfileView = ({
               data-testid="sidebar-profile-popover"
             >
               <div className={css.profileHeader}>
-                <InitialsAvatar name={memberName} size="medium" rounded />
+                <InitialsAvatar name={displayName} size="medium" rounded />
                 <span className={css.profileSignedIn}>Signed in</span>
               </div>
 
@@ -96,15 +105,17 @@ const ProfileSkeleton = () => (
 )
 
 export const SidebarProfileSection = (): ReactElement | null => {
-  const { membership, signerAddress, isLoading } = useCurrentMemberProfile()
+  const { membership, email, signerAddress, isLoading } = useCurrentMemberProfile()
   const { logout } = useLogout()
 
   if (isLoading && !membership) return <ProfileSkeleton />
   if (!membership || membership.status !== MemberStatus.ACTIVE) return null
 
-  const memberName = membership.name || 'User'
-  const displayName = signerAddress ? shortenAddress(signerAddress) : memberName
+  const memberName = membership.name?.trim() || 'User'
+  const shortenedSignerAddress = signerAddress ? shortenAddress(signerAddress) : undefined
+  const displayName = email || shortenedSignerAddress || memberName
+  const showAvatar = Boolean(email || !shortenedSignerAddress)
   const role = membership.role.toLowerCase()
 
-  return <SidebarProfileView memberName={memberName} displayName={displayName} role={role} onSignOut={logout} />
+  return <SidebarProfileView displayName={displayName} role={role} showAvatar={showAvatar} onSignOut={logout} />
 }

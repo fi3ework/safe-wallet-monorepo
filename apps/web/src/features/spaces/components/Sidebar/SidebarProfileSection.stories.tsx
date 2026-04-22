@@ -47,36 +47,45 @@ type Story = StoryObj<typeof meta>
 
 export const Member: Story = {
   args: {
-    memberName: 'Alice',
     displayName: 'Alice',
     role: 'member',
+    showAvatar: true,
     onSignOut: () => {},
   },
 }
 
 export const Admin: Story = {
   args: {
-    memberName: 'Bob',
     displayName: '0x3e7c...C0a7',
     role: 'admin',
+    showAvatar: false,
     onSignOut: () => {},
   },
 }
 
 export const LongName: Story = {
   args: {
-    memberName: 'Alexander Maximilian von Rothschild III',
     displayName: 'Alexander Maximilian von Rothschild III',
     role: 'member',
+    showAvatar: true,
     onSignOut: () => {},
   },
 }
 
 export const WalletUser: Story = {
   args: {
-    memberName: 'Alice',
     displayName: '0x1234...7890',
     role: 'admin',
+    showAvatar: false,
+    onSignOut: () => {},
+  },
+}
+
+export const EmailUser: Story = {
+  args: {
+    displayName: 'alice@example.com',
+    role: 'member',
+    showAvatar: true,
     onSignOut: () => {},
   },
 }

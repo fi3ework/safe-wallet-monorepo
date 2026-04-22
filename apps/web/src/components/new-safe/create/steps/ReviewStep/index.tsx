@@ -5,6 +5,7 @@ import {
   SafeCreationEvent,
   replayCounterfactualSafeDeployment,
   activateReplayedSafe,
+  persistCounterfactualSafe,
 } from '@/features/counterfactual/services'
 import { PayNowPayLater } from '@/features/counterfactual/components'
 import { CF_TX_GROUP_KEY } from '@/features/counterfactual'
@@ -77,9 +78,6 @@ import {
 import { PayMethod } from '@safe-global/utils/features/counterfactual/types'
 import { type TransactionOptions } from '@safe-global/types-kit'
 import { getTotalFeeFormatted } from '@safe-global/utils/hooks/useDefaultGasPrice'
-import { toBackendDto } from '@/features/counterfactual/services'
-import { cgwApi as counterfactualSafesApi } from '@safe-global/store/gateway/AUTO_GENERATED/counterfactual-safes'
-import { cgwApi as spacesApi } from '@safe-global/store/gateway/AUTO_GENERATED/spaces'
 
 export const NetworkFee = ({
   totalFee,
@@ -342,34 +340,19 @@ const ReviewStep = ({ data, onSubmit, onBack, setStep }: StepRenderProps<NewSafe
 
         trackEvent({ ...OVERVIEW_EVENTS.PROCEED_WITH_TX, label: 'counterfactual', category: CREATE_SAFE_CATEGORY })
 
-        // POST to backend first — block until it succeeds
-        const dto = toBackendDto(chain.chainId, safeAddress, props)
-        if (dto) {
-          const result = await dispatch(
-            counterfactualSafesApi.endpoints.counterfactualSafesCreateV1.initiate({
-              createCounterfactualSafesDto: { safes: [dto] },
-            }),
-          )
-          if ('error' in result) {
-            throw new Error('Failed to save Safe Account to backend')
-          }
-
-          // Add to current space if user has one — blocking so space members see the safe
-          if (spaceId) {
-            const spaceResult = await dispatch(
-              spacesApi.endpoints.spaceSafesCreateV1.initiate({
-                spaceId: Number(spaceId),
-                createSpaceSafesDto: { safes: [{ chainId: chain.chainId, address: safeAddress }] },
-              }),
-            )
-            if ('error' in spaceResult) {
-              throw new Error('Failed to add Safe Account to space')
-            }
-          }
-        }
-
-        // Only add to Redux after backend confirms
-        replayCounterfactualSafeDeployment(chain.chainId, safeAddress, props, data.name, dispatch, effectivePayMethod)
+        // Single code path for backend persist + Redux add — shared with the
+        // "Add another network" flow to keep the write path consistent.
+        const result = await persistCounterfactualSafe({
+          chainId: chain.chainId,
+          safeAddress,
+          props,
+          name: data.name,
+          payMethod: effectivePayMethod,
+          spaceId,
+          isUserAuthenticated,
+          dispatch,
+        })
+        if (!result.ok) throw result.error
 
         return { chain, safeAddress, success: true }
       }

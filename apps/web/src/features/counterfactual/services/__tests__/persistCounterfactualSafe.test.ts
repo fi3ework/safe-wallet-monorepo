@@ -1,0 +1,160 @@
+import { persistCounterfactualSafe } from '../persistCounterfactualSafe'
+import type { ReplayedSafeProps } from '@safe-global/utils/features/counterfactual/store/types'
+import { PayMethod } from '@safe-global/utils/features/counterfactual/types'
+import type { AppDispatch } from '@/store'
+
+const userInitiate = jest.fn()
+const spaceInitiate = jest.fn()
+const replayImpl = jest.fn()
+
+jest.mock('@safe-global/store/gateway/AUTO_GENERATED/counterfactual-safes', () => ({
+  cgwApi: {
+    endpoints: {
+      counterfactualSafesCreateV1: {
+        initiate: (...args: unknown[]) => {
+          userInitiate(...args)
+          return { type: 'user-create-thunk' }
+        },
+      },
+    },
+  },
+}))
+
+jest.mock('@safe-global/store/gateway/AUTO_GENERATED/spaces', () => ({
+  cgwApi: {
+    endpoints: {
+      spaceSafesCreateV1: {
+        initiate: (...args: unknown[]) => {
+          spaceInitiate(...args)
+          return { type: 'space-create-thunk' }
+        },
+      },
+    },
+  },
+}))
+
+jest.mock('../safeDeployment', () => ({
+  replayCounterfactualSafeDeployment: (...args: unknown[]) => replayImpl(...args),
+}))
+
+const props: ReplayedSafeProps = {
+  factoryAddress: '0xFactory',
+  masterCopy: '0xMaster',
+  saltNonce: '1',
+  safeVersion: '1.4.1',
+  safeAccountConfig: {
+    threshold: 1,
+    owners: ['0xabc'],
+    fallbackHandler: '0xFH',
+    to: '0x0',
+    data: '0x',
+    paymentReceiver: '0x0',
+  },
+}
+
+const baseArgs = {
+  chainId: '100',
+  safeAddress: '0xSafe',
+  props,
+  name: 'MySafe',
+  payMethod: PayMethod.PayLater,
+}
+
+describe('persistCounterfactualSafe', () => {
+  beforeEach(() => {
+    userInitiate.mockClear()
+    spaceInitiate.mockClear()
+    replayImpl.mockClear()
+  })
+
+  it('POSTs to user endpoint then calls replayCounterfactualSafeDeployment on success (no space)', async () => {
+    const dispatch = jest.fn((action) => ({ ...action })) as unknown as AppDispatch
+
+    const result = await persistCounterfactualSafe({
+      ...baseArgs,
+      spaceId: null,
+      isUserAuthenticated: true,
+      dispatch,
+    })
+
+    expect(userInitiate).toHaveBeenCalledTimes(1)
+    expect(spaceInitiate).not.toHaveBeenCalled()
+    expect(replayImpl).toHaveBeenCalledWith('100', '0xSafe', props, 'MySafe', dispatch, PayMethod.PayLater)
+    expect(result.ok).toBe(true)
+  })
+
+  it('POSTs to both user and space endpoints when spaceId is set', async () => {
+    const dispatch = jest.fn((action) => ({ ...action })) as unknown as AppDispatch
+
+    const result = await persistCounterfactualSafe({
+      ...baseArgs,
+      spaceId: '42',
+      isUserAuthenticated: true,
+      dispatch,
+    })
+
+    expect(userInitiate).toHaveBeenCalledTimes(1)
+    expect(spaceInitiate).toHaveBeenCalledWith({
+      spaceId: 42,
+      createSpaceSafesDto: { safes: [{ chainId: '100', address: '0xSafe' }] },
+    })
+    expect(replayImpl).toHaveBeenCalled()
+    expect(result.ok).toBe(true)
+  })
+
+  it('returns ok=false and skips Redux add when user-endpoint POST fails', async () => {
+    const dispatch = jest.fn((action) => {
+      if (action.type === 'user-create-thunk') return { error: { status: 500 } }
+      return action
+    }) as unknown as AppDispatch
+
+    const result = await persistCounterfactualSafe({
+      ...baseArgs,
+      spaceId: '42',
+      isUserAuthenticated: true,
+      dispatch,
+    })
+
+    expect(userInitiate).toHaveBeenCalled()
+    expect(spaceInitiate).not.toHaveBeenCalled()
+    expect(replayImpl).not.toHaveBeenCalled()
+    expect(result).toEqual({ ok: false, error: expect.any(Error) })
+    if (!result.ok) expect(result.error.message).toMatch(/backend/i)
+  })
+
+  it('returns ok=false and skips Redux add when space-endpoint POST fails', async () => {
+    const dispatch = jest.fn((action) => {
+      if (action.type === 'space-create-thunk') return { error: { status: 500 } }
+      return action
+    }) as unknown as AppDispatch
+
+    const result = await persistCounterfactualSafe({
+      ...baseArgs,
+      spaceId: '42',
+      isUserAuthenticated: true,
+      dispatch,
+    })
+
+    expect(userInitiate).toHaveBeenCalled()
+    expect(spaceInitiate).toHaveBeenCalled()
+    expect(replayImpl).not.toHaveBeenCalled()
+    expect(result).toEqual({ ok: false, error: expect.any(Error) })
+    if (!result.ok) expect(result.error.message).toMatch(/space/i)
+  })
+
+  it('skips backend calls entirely when user is not authenticated but still updates Redux', async () => {
+    const dispatch = jest.fn() as unknown as AppDispatch
+
+    const result = await persistCounterfactualSafe({
+      ...baseArgs,
+      spaceId: '42',
+      isUserAuthenticated: false,
+      dispatch,
+    })
+
+    expect(userInitiate).not.toHaveBeenCalled()
+    expect(spaceInitiate).not.toHaveBeenCalled()
+    expect(replayImpl).toHaveBeenCalled()
+    expect(result.ok).toBe(true)
+  })
+})

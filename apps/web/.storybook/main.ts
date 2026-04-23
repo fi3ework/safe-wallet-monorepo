@@ -34,6 +34,10 @@ const config: StorybookConfig = {
       image: {
         loading: 'eager',
       },
+      // Disable lazy compilation: MSW's service worker intercepts lazy-chunk
+      // fetches and its passthrough() throws `Failed to fetch`, stalling the
+      // preview iframe indefinitely. Reproduced on both rsbuild and webpack5.
+      builder: { lazyCompilation: false },
     },
   },
 

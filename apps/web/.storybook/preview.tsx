@@ -1,4 +1,4 @@
-import type { Preview } from '@storybook/nextjs'
+import type { Preview } from 'storybook-next-rsbuild'
 import React, { useEffect } from 'react'
 
 import { ThemeProvider, CssBaseline } from '@mui/material'
